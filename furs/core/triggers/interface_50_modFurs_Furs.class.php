@@ -44,24 +44,10 @@ class InterfaceFurs extends DolibarrTriggers
                     // Skip non-cash validation
                     return 1; 
                 }
-                
-                // IN CASH ONLY MODE: Ensure different numbering.
-                // We can enforce that the mask for this invoice must have a specific format, 
-                // e.g., checking if it's the standard mask or a custom one.
-                // In Dolibarr, if you use the same numbering module (like 'mercure') for all, 
-                // there's no strict separation. The user MUST use a different mask for cash.
-                // For safety, we can check if the invoice ref has a typical standard mask vs a custom one.
-                $standard_mask = $conf->global->FACTURE_CHQ_MASK; // Example standard mask
-                // We don't have a reliable way to check if the generated mask *is* the different one 
-                // without checking against standard invoice mask, but Dolibarr assigns the ref before trigger.
-                // We'll add a simple verification:
-                if (empty($object->ref) || strpos($object->ref, 'PROV') !== false) {
-                    // Ref not yet properly assigned or provisional.
-                }
             }
 
             require_once DOL_DOCUMENT_ROOT . '/custom/furs/class/furs.class.php';
-            $fursApi = new FursAPI($this->db, $conf);
+            $fursApi = new FursAPI($this->db, $conf, $user);
 
             $result = $fursApi->validateInvoice($object);
             if ($result < 0) {

@@ -1,39 +1,94 @@
 # davcnablagajandolibar
 
-Implementacija slovenske davčne blagajne (FURS) za ERP sistem Dolibarr (v23.0.2).
+Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Modul omogoča davčno potrjevanje računov pri Finančni upravi Republike Slovenije v skladu z zakonodajo o davčnem potrjevanju računov. Podpira tako testno (VDZ) kot produkcijsko okolje.
+Različica modula **1.1.1** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
+FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
+nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
+uporabljajo več.
 
-## Funkcionalnosti
+## Kaj modul naredi
 
-- Potrjevanje gotovinskih in/ali negotovinskih računov.
-- Podpora za avansne račune (predračune z gotovinskim plačilom) in stornacije/dobropise s sklicem na originalni račun.
-- Avtomatsko pošiljanje računov na FURS in pridobivanje EOR (Enotna Oznaka Računa).
-- Avtomatsko generiranje in podpisovanje ZOI (Zaščitna Oznaka Izdajatelja).
-- Varno nalaganje in uporaba namenskega `.p12` digitalnega potrdila (FURS certifikat).
-- Shranjevanje logov in XML zahtevkov v bazo (`llx_furs_log`).
+- ob potrditvi računa sestavi zahtevek `InvoiceRequest` po shemi FURS v3.3;
+- davčno osnovo in DDV izračuna iz **vrstic računa** in ju združi po dejanskih
+  stopnjah (`tva_tx`) v `TaxesPerSeller["VAT"]` – 22 % ni več vgrajenih;
+- izračuna ZOI iz davčne številke, datuma/časa izdaje, številke računa,
+  poslovnega prostora, naprave in zneska ter ga podpiše z RSA-SHA256;
+- pošlje JWS na testni ali produkcijski naslov FURS z vzajemnim TLS
+  certifikatom;
+- preveri podpis odgovora FURS in EOR shrani v `llx_furs_log`;
+- če odgovor ne vsebuje veljavnega EOR, potrditev računa zavrne;
+- omogoča tisk FURS potrjenega računa z EOR, ZOI, časom izdaje, operaterjem in
+  tremi črtnimi kodami Code 128 pod ZOI.
+
+Črtna koda je izračunana iz 60-mestnega zapisa ZOI po poglavju 11 dokumentacije
+v3.3 (39 števk ZOI v desetiški obliki + 8 števk davčne številke + 12 števk
+datuma/časa + kontrolna števka). Za tisk 3 × 20 podatkovnih mest se uporabi
+predpona `4` in zaporedna številka kode. Zaporedje je preverjeno z uradnima
+primeroma iz dokumentacije (vključno z vodilno ničlo).
 
 ## Namestitev
 
-1. **Kopiranje datotek:**
-   Prenesite vsebino repozitorija (mapo `furs`) v vašo Dolibarr namestitev. Mapo lahko namestite bodisi v glavno mapo modula:
-   `htdocs/custom/furs` (priporočljivo, če imate omogočeno `custom` mapo v `conf.php`)
-   ali neposredno v `htdocs/furs`.
+1. Mapo `furs` kopirajte v `htdocs/custom/furs` (priporočeno) ali `htdocs/furs`.
+2. V Dolibarrju odprite **Nastavitve > Moduli/Aplikacije** in vklopite
+   **Davčno potrjevanje računov (FURS Slovenija)**. Ob vklopu se naloži SQL
+   shema modula in ustvari tabela `llx_furs_log`.
+3. Odprite nastavitve modula in nastavite:
+   - okolje: `Test (VDZ)` ali `Produkcija`;
+   - način potrjevanja: vsi računi ali samo gotovinski;
+   - `BusinessPremiseID` (poslovni prostor mora biti prijavljen pri FURS);
+   - `ElectronicDeviceID` in `NumberingStructure` (`B` ali `C`);
+   - `OperatorTaxNumber` (8-mestna davčna številka operaterja);
+   - naložite `.p12` certifikat in vnesite njegovo geslo.
+4. V **Nastavitve > Podjetje/Organizacija** morata biti pravilna naziv in davčna
+   številka podjetja. Modul preveri, da se davčna številka v certifikatu ujema z
+   davčno številko podjetja.
 
-2. **Aktivacija modula:**
-   Prijavite se v Dolibarr kot administrator.
-   Pojdite na **Nastavitve (Setup)** > **Moduli/Aplikacije (Modules/Applications)**.
-   Poiščite modul z imenom **Davčno potrjevanje računov (FURS Slovenija)** in ga omogočite s klikom na stikalo. Ob aktivaciji se bodo avtomatsko ustvarile potrebne tabele v bazi.
+Aktualni javni certifikati FURS so na strani eDavki
+(https://edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=dpr_teh_spec).
+V mapi `furs/certs/furs-ca.pem` je javno korensko in vmesno potrdilo SI-TRUST /
+SIGOV-CA2 za preverjanje TLS povezave. Testni in produkcijski osebni `.p12`
+certifikat ter njegovo geslo **nikoli ne sodita v git**.
 
-3. **Konfiguracija modula:**
-   Po aktivaciji kliknite na ikono za nastavitve (zobnik) ob modulu FURS.
-   - **Okolje:** Izberite "Test (VDZ)" za preizkušanje ali "Produkcija" za pravo poslovanje.
-   - **Način potrjevanja:** Izberite, ali želite na FURS pošiljati vse račune ali "Samo gotovinske račune". *Pozor: V primeru izbire samo gotovinskih računov zagotovite, da imate v Dolibarru nastavljeno različno masko za številčenje gotovinskih in negotovinskih računov.*
-   - **Nalaganje certifikata:** Naložite vaš `.p12` certifikat, ki ste ga pridobili pri FURS-u in vnesite pripadajoče geslo.
+## Izpis z črtno kodo
 
-4. **Davčna številka:**
-   Poskrbite, da imate v Dolibarru pod **Nastavitve** > **Podjetje/Organizacija** pravilno vpisano vašo davčno številko (v polju `Tax/VAT number` oz. SI+davčna).
+Po uspešni FURS potrditvi računa odprite:
 
-## Uporaba
+```
+/custom/furs/receipt.php?facid=<ID računa>
+```
 
-Ko je modul pravilno konfiguriran, deluje avtomatsko v ozadju. Ob vsaki potrditvi (validaciji) računa se bo ta (če ustreza pogojem iz nastavitev modula in glede na način plačila) kriptografsko podpisal in prek SOAP protokola poslal na FURS. Če bo potrditev uspešna, bo pridobljen EOR, račun pa se bo normalno potrdil. V primeru napak (npr. neveljaven certifikat ali napačni podatki) bo potrditev računa zavrnjena, uporabniku pa se bo izpisala napaka, ki jo je vrnil FURS.
+Stran je namenjena tiskanju (`Natisni račun`). Prikazuje podatke izračuna,
+EOR, ZOI, operaterja in črtne kode. Za primer v testu je to
+`/custom/furs/receipt.php?facid=3` za račun `IN2612-0002`.
+
+## Tehnične podrobnosti
+
+- Naslov test: `https://blagajne-test.fu.gov.si:9002/v1/cash_registers/invoices`.
+- Naslov produkcija: `https://blagajne.fu.gov.si:9003/v1/cash_registers/invoices`.
+- TLS: vzajemni certifikat, TLS 1.2 ali novejši, preverjanje strežnika in
+  skupni CA paket; PHP cURL z OpenSSL.
+- JWS: `alg=RS256`, `subject_name` in `issuer_name` iz predmetnega certifikata,
+  decimalna serijska številka certifikata.
+- FURS številka računa je numerični ID računa (rowid) v tej različici; zato mora
+  biti številčenje v produkciji usklajeno s poslovno prakso in prijavo poslovnega
+  prostora. Za produkcijo je treba urediti tudi ustrezno mapiranje poslovnega
+  prostora in naprave.
+- ZOI se izračuna iz zneska, datuma/časa in številke v trenutku potrjevanja.
+  Podatki se shranijo v `llx_furs_log`, da se tisk lahko ponovi z enakimi
+  vrednostmi.
+- Uspešen odgovor FURS in EOR sta shranjena v dnevniku; neuspešen poskus se
+  zapiše z negativnim statusom in besedilom napake.
+
+## Trenutne omejitve
+
+- Podprti so pozitivni računi; dobropisi in stornacije se zavrnejo z jasno
+  napako (niso še implementirani s sklicem na originalni račun).
+- Modul ne prijavlja poslovnega prostora sam; to je treba storiti pri FURS.
+- Ob prekinitvi povezave se potrditev računa zavrne; poznejše potrjevanje po
+  postopku ZDavPR še ni avtomatizirano.
+- To je tiskani FURS izpis modula, ne poseg v standardni Dolibarr PDF model
+  računa.
+- Način »samo gotovinski« trenutno uporablja poenostavljeno prepoznavanje po
+  načinu plačila; za produkcijo je treba načine plačila eksplicitno preslikati.

@@ -23,12 +23,14 @@ class modFurs extends DolibarrModules
         $this->module_position = 50;
         $this->name = preg_replace('/^mod/i', '', get_class($this));
         $this->description = "Davčno potrjevanje računov (FURS Slovenija)";
-        $this->version = '1.0.0';
+        $this->version = '1.1.1';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         $this->picto = 'technic';
 
         // Data directories to create when module is enabled
         $this->dirs = array("/furs/class", "/furs/admin", "/furs/sql", "/furs/core/triggers");
+        // Needed so Dolibarr loads core/triggers/interface_*.class.php from this module.
+        $this->module_parts = array('triggers' => 1);
         $this->config_page_url = array("setup.php@furs");
 
         $this->depends = array('modFacture');
@@ -42,6 +44,10 @@ class modFurs extends DolibarrModules
             1 => array('FURS_VALIDATION_MODE', 'chaine', 'cash_only', 'Validate all or cash_only', 0),
             2 => array('FURS_P12_PASSWORD', 'chaine', '', 'Password for p12 certificate', 0)
         );
+        $this->const[] = array('FURS_BUSINESS_PREMISE_ID', 'chaine', '', 'Oznaka poslovnega prostora (BusinessPremiseID)', 0);
+        $this->const[] = array('FURS_ELECTRONIC_DEVICE_ID', 'chaine', '', 'Oznaka elektronske naprave (ElectronicDeviceID)', 0);
+        $this->const[] = array('FURS_NUMBERING_STRUCTURE', 'chaine', 'B', 'NumberingStructure B ali C', 0);
+        $this->const[] = array('FURS_OPERATOR_TAX_NUMBER', 'chaine', '', 'Davčna številka operaterja (8 mest)', 0);
 
         // Rights
         $this->rights = array();
@@ -58,6 +64,10 @@ class modFurs extends DolibarrModules
      */
     public function init($options = '')
     {
+        $result = $this->_load_tables('/furs/sql/');
+        if ($result < 0) {
+            return -1;
+        }
         $sql = array();
         return $this->_init($sql, $options);
     }
