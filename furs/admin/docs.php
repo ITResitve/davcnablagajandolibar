@@ -19,8 +19,9 @@ if (!$user->admin) {
     accessforbidden();
 }
 require_once __DIR__ . '/_nav.php';
+require_once __DIR__ . '/_numbering.php';
 
-$defaultNumbering = 'Zaporedne številke računov se dodeljujejo po posamezni elektronski napravi za izdajanje računov v poslovnem prostoru. V tem informacijskem sistemu je zaporedna številka računa numerični ID računa v Dolibarrju (rowid), ki se dodeli samodejno, je enolična in naraščajoča. Številčenje se ne začne znova vsako koledarsko leto.';
+$numberingInfo = furs_numbering_info($db, $conf);
 $defaultSigner = trim((string) $user->firstname . ' ' . (string) $user->lastname);
 if ($defaultSigner === '') {
     $defaultSigner = (string) $user->login;
@@ -35,6 +36,16 @@ print '<div class="info" style="margin-bottom:18px">Stanje predpisov in uradnih 
 print '<h2>1. Interni akt</h2>';
 print '<p>Šesti odstavek 5. člena ZDavPR zahteva, da zavezanec predpiše pravila za dodeljevanje zaporednih številk računov, naredi popis poslovnih prostorov in dodeli oznake poslovnim prostorom v internem aktu. Akt mora biti sprejet pred začetkom izdaje računov pri gotovinskem poslovanju. FURS objavlja vzorce, ki vsebujejo popis prostorov, oznake elektronskih naprav in pravila številčenja ter na koncu predvidijo kraj, datum in podpis odgovorne osebe.</p>';
 print '<p>Spodaj pripravite PDF predloge iz podatkov modula (podjetje, trenutno prijavljeni poslovni prostori in elektronska naprava). Predloga ni pravno mnenje: preverite jo, prilagodite dejanskemu poslovanju in jo podpišite. Za podpis je odgovorna oseba v podjetju.</p>';
+print '<div class="info"><strong>Trenutno pravilo številčenja v sistemu:</strong> ' . dol_escape_htmltag($numberingInfo['text']) . ' <a href="' . DOL_URL_ROOT . '/custom/furs/admin/setup.php">Spremeni v nastavitvah FURS</a>';
+if (!empty($numberingInfo['next'])) {
+    print '<br><strong>Trenutno stanje zaporedja:</strong> ';
+    $parts = array();
+    foreach ($numberingInfo['next'] as $sequence) {
+        $parts[] = ($sequence->period === 'ALL' ? 'neprekinjeno' : 'leto ' . $sequence->period) . ': naslednja številka ' . $sequence->next_number;
+    }
+    print dol_escape_htmltag(implode(' · ', $parts));
+}
+print '</div>';
 print '<form method="GET" action="' . DOL_URL_ROOT . '/custom/furs/admin/internal_act.php" target="_blank">';
 print '<table class="noborder centpercent">';
 print '<tr class="oddeven"><td>Kraj sprejetja</td><td><input type="text" name="place" class="flat" value="' . dol_escape_htmltag($mysoc->town ?? '') . '"></td></tr>';
@@ -42,7 +53,6 @@ print '<tr class="oddeven"><td>Datum sprejetja</td><td><input type="date" name="
 print '<tr class="oddeven"><td>Odgovorna oseba</td><td><input type="text" name="signer" class="flat" value="' . dol_escape_htmltag($defaultSigner) . '"></td></tr>';
 print '<tr class="oddeven"><td>Funkcija odgovorne osebe</td><td><input type="text" name="signer_role" class="flat" value="odgovorna oseba"></td></tr>';
 print '<tr class="oddeven"><td>Začetek uporabe</td><td><input type="date" name="start_date" class="flat" value="' . date('Y-m-d') . '"></td></tr>';
-print '<tr class="oddeven"><td>Pravilo številčenja računov</td><td><textarea name="numbering_rule" rows="5" class="flat" style="width:100%">' . dol_escape_htmltag($defaultNumbering) . '</textarea><br><small>Prilagodite dejanskemu načinu številčenja v vašem podjetju.</small></td></tr>';
 print '</table>';
 print '<div class="tabsAction"><input type="submit" class="button" value="Poglej / natisni interni akt (PDF)"></div>';
 print '</form>';

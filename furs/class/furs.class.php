@@ -112,7 +112,16 @@ class FursAPI
                 throw new Exception('Davčna številka operaterja mora imeti 8 števk.');
             }
 
-            $invoiceNumber = (string) ((int) $object->id);
+            $numberingMode = strtolower(trim((string) ($this->conf->global->FURS_NUMBERING_MODE ?? 'rowid')));
+            if (!in_array($numberingMode, array('rowid', 'yearly', 'continuous'), true)) {
+                $numberingMode = 'rowid';
+            }
+            $numberingStart = max(1, (int) ($this->conf->global->FURS_NUMBERING_START ?? 1));
+            if ($numberingMode === 'rowid') {
+                $invoiceNumber = (string) ((int) $object->id);
+            } else {
+                $invoiceNumber = $this->allocateInvoiceNumber($object, $premiseId, $deviceId, $issueTimestamp, $numberingMode, $numberingStart);
+            }
             if ($invoiceNumber === '0') {
                 throw new Exception('Manjka številka računa za FURS.');
             }
@@ -271,6 +280,67 @@ class FursAPI
             $this->errors[] = $this->error;
             return -1;
         }
+    }
+
+    /**
+     * Allocate the numeric FURS InvoiceNumber according to the configured rule.
+     *
+     * The number is independent of the human-readable Dolibarr invoice reference.
+     * The counter is keyed by BusinessPremiseID + ElectronicDeviceID and either
+     * by calendar year (yearly) or by ALL (continuous). The current transaction
+     * of invoice validation rolls the counter back when FURS rejects the invoice.
+     *
+     * @param Facture $object
+     * @param string $premiseId
+     * @param string $deviceId
+     * @param int $issueTimestamp
+     * @param string $mode
+     * @param int $startNumber
+     * @return string
+     */
+    private function allocateInvoiceNumber($object, $premiseId, $deviceId, $issueTimestamp, $mode, $startNumber)
+    {
+        $table = MAIN_DB_PREFIX . 'furs_number';
+        $period = ($mode === 'yearly') ? date('Y', $issueTimestamp) : 'ALL';
+        $pid = $this->db->escape($premiseId);
+        $did = $this->db->escape($deviceId);
+        $sql = "SELECT rowid, next_number FROM " . $table . " WHERE premise_id = '" . $pid . "' AND device_id = '" . $did . "' AND period = '" . $this->db->escape($period) . "' LIMIT 1";
+        $resql = $this->db->query($sql);
+        if (!$resql) {
+            throw new Exception('Tabele za številčenje ni mogoče prebrati. Znova vklopite modul, da se ustvari.');
+        }
+        $row = $this->db->fetch_object($resql);
+        $now = $this->db->escape($this->db->idate(dol_now()));
+        if ($row) {
+            $number = max($startNumber, (int) $row->next_number);
+            $sql = "UPDATE " . $table . " SET next_number = " . ($number + 1) . ", date_modification = '" . $now . "' WHERE rowid = " . ((int) $row->rowid);
+            if (!$this->db->query($sql)) {
+                throw new Exception('Naslednje številke računa ni bilo mogoče shraniti.');
+            }
+            return (string) $number;
+        }
+
+        // First use for this premise/device/period. Continue after the highest
+        // already reported numeric invoice number to avoid duplicates.
+        $max = 0;
+        $sqlMax = "SELECT MAX(CAST(invoice_number AS UNSIGNED)) AS maxnum FROM " . MAIN_DB_PREFIX . "furs_log"
+            . " WHERE business_premise_id = '" . $pid . "' AND electronic_device_id = '" . $did . "'"
+            . " AND invoice_number REGEXP '^[0-9]+$'";
+        if ($mode === 'yearly') {
+            $sqlMax .= " AND YEAR(issue_datetime) = " . ((int) date('Y', $issueTimestamp));
+        }
+        $resMax = $this->db->query($sqlMax);
+        if ($resMax) {
+            $maxRow = $this->db->fetch_object($resMax);
+            $max = (int) ($maxRow->maxnum ?? 0);
+        }
+        $number = max($startNumber, $max + 1);
+        $sql = "INSERT INTO " . $table . " (premise_id, device_id, period, next_number, date_modification) VALUES ('"
+            . $pid . "', '" . $did . "', '" . $this->db->escape($period) . "', " . ($number + 1) . ", '" . $now . "')";
+        if (!$this->db->query($sql)) {
+            throw new Exception('Številke računa ni bilo mogoče shraniti.');
+        }
+        return (string) $number;
     }
 
     /**

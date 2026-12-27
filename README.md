@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.4.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.5.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -48,6 +48,10 @@ uradnima primeroma iz dokumentacije (vključno z vodilno ničlo).
      uredite jih na strani **FURS operaterji** (`/custom/furs/admin/operators.php`).
    - **Koda pod ZOI:** `QR` (privzeto, ena QR koda 25 × 25 modulov, raven M)
      ali `1D` (tri kode Code 128);
+   - **Številčenje računov (FURS InvoiceNumber):** izberite ID računa Dolibarr
+     (`rowid`), letno ponavljajoče se zaporedje po napravi (`yearly`) ali
+     neprekinjeno zaporedje po napravi (`continuous`) in začetno številko.
+     Izbrano pravilo se uporabi pri pošiljanju in v internem aktu.
    - naložite `.p12` certifikat in vnesite njegovo geslo.
 4. V **Nastavitve > Podjetje/Organizacija** morata biti pravilna naziv in davčna
    številka podjetja. Modul preveri, da se davčna številka v certifikatu ujema z
@@ -99,8 +103,9 @@ Stran **FURS dokumentacija** (`/custom/furs/admin/docs.php`) je v modulu
 dostopna prek zavihkov v administraciji. Vsebuje:
 
 - pojasnilo obveznosti po ZDavPR in Pravilniku o izvajanju ZDavPR;
-- obrazec za pripravo **internega akta** iz podatkov modula (podjetje, prijavljeni
-  poslovni prostori, elektronska naprava, pravilo številčenja) in prenos PDF;
+- obrazec za pripravo **internega akta** iz podatkov modula (naziv, naslov, davčna
+  številka, kontaktni podatki podjetja, prijavljeni poslovni prostori, elektronska
+  naprava in nastavljeno pravilo številčenja) in prenos PDF;
 - uradne PDF-je **Obvestila o obveznosti izdaje, prevzema in zadržanja računa**
   (pogovorno »zeleni list«) v formatih A3, A4, A5, A6 in A7. FURS dovoljuje
   A6/A7 samo za premične prostore; za fiksni prostor je minimalni format A5.
@@ -143,10 +148,13 @@ EOR, ZOI, operaterja ter QR kodo oziroma tri črtne kode, izbrane v nastavitvah
   skupni CA paket; PHP cURL z OpenSSL.
 - JWS: `alg=RS256`, `subject_name` in `issuer_name` iz predmetnega certifikata,
   decimalna serijska številka certifikata.
-- FURS številka računa je numerični ID računa (rowid) v tej različici; zato mora
-  biti številčenje v produkciji usklajeno s poslovno prakso in prijavo poslovnega
-  prostora. Za produkcijo je treba urediti tudi ustrezno mapiranje poslovnega
-  prostora in naprave.
+- FURS številka računa se določi po izbrani nastavitvi:
+  - `rowid` – numerični ID računa v Dolibarrju (obstoječe vedenje);
+  - `yearly` – zaporedje po poslovnem prostoru in elektronski napravi, vsako
+    koledarsko leto od začetne številke dalje, stanje v `llx_furs_number`;
+  - `continuous` – isto, brez letnega ponovnega začetka.
+  Izbrano pravilo mora ustrezati internemu aktu. Za prvo uporabo novega zaporedja
+  se šteje od začetne številke oziroma od najvišje že poročane številke + 1.
 - ZOI se izračuna iz zneska, datuma/časa in številke v trenutku potrjevanja.
   Podatki se shranijo v `llx_furs_log`, da se tisk lahko ponovi z enakimi
   vrednostmi.

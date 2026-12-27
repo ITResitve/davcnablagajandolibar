@@ -34,6 +34,8 @@ if ($action == 'update') {
     $device = GETPOST('furs_electronic_device_id', 'aZ09');
     $structure = GETPOST('furs_numbering_structure', 'alpha');
     $codeType = strtoupper(GETPOST('furs_code_type', 'aZ09'));
+    $numberingMode = strtolower(GETPOST('furs_numbering_mode', 'alpha'));
+    $numberingStart = (int) GETPOST('furs_numbering_start', 'int');
 
     if (!in_array($furs_env, array('test', 'prod'), true)) {
         $furs_env = 'test';
@@ -55,6 +57,12 @@ if ($action == 'update') {
     if (!in_array($codeType, array('QR', 'CODE128'), true)) {
         $codeType = 'QR';
     }
+    if (!in_array($numberingMode, array('rowid', 'yearly', 'continuous'), true)) {
+        $numberingMode = 'rowid';
+    }
+    if ($numberingStart < 1) {
+        $numberingStart = 1;
+    }
 
     $db->begin();
     $error = 0;
@@ -70,6 +78,10 @@ if ($action == 'update') {
     $res = dolibarr_set_const($db, "FURS_NUMBERING_STRUCTURE", $structure, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
     $res = dolibarr_set_const($db, "FURS_CODE_TYPE", $codeType, 'chaine', 0, '', $conf->entity);
+    if (!$res) $error++;
+    $res = dolibarr_set_const($db, "FURS_NUMBERING_MODE", $numberingMode, 'chaine', 0, '', $conf->entity);
+    if (!$res) $error++;
+    $res = dolibarr_set_const($db, "FURS_NUMBERING_START", (string) $numberingStart, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
 
     if (!empty($furs_pwd) || $furs_pwd === '0') {
@@ -169,6 +181,21 @@ print '<td><select name="furs_code_type" class="flat">';
 print '<option value="QR"' . ($codeType !== 'CODE128' ? ' selected' : '') . '>QR – ena koda 25 × 25 modulov, raven M (privzeto)</option>';
 print '<option value="CODE128"' . ($codeType === 'CODE128' ? ' selected' : '') . '>1D – tri kode Code 128 (3 × 20 mest)</option>';
 print '</select><br><small>QR je enakovredna alternativa po poglavju 11 dokumentacije FURS v3.3. Koda se natisne pod tekstovnim ZOI.</small></td>';
+print '</tr>';
+
+$numberingMode = strtolower($conf->global->FURS_NUMBERING_MODE ?? 'rowid');
+$numberingStart = max(1, (int) ($conf->global->FURS_NUMBERING_START ?? 1));
+print '<tr class="oddeven">';
+print '<td>Številčenje računov (FURS InvoiceNumber)</td>';
+print '<td><select name="furs_numbering_mode" class="flat">';
+print '<option value="rowid"' . ($numberingMode === 'rowid' ? ' selected' : '') . '>ID računa v Dolibarrju (obstoječe, neprekinjeno)</option>';
+print '<option value="yearly"' . ($numberingMode === 'yearly' ? ' selected' : '') . '>Letno po elektronski napravi (1. 1.–31. 12.)</option>';
+print '<option value="continuous"' . ($numberingMode === 'continuous' ? ' selected' : '') . '>Neprekinjeno po elektronski napravi</option>';
+print '</select><br><small>Izbira določa FURS InvoiceNumber in opis v internem aktu. Za vsako napravo/leto se začne pri začetni številki; obstoječe zaporedje se nadaljuje.</small></td>';
+print '</tr>';
+print '<tr class="oddeven">';
+print '<td>Začetna številka zaporedja</td>';
+print '<td><input type="number" name="furs_numbering_start" min="1" class="flat" value="' . $numberingStart . '"><br><small>Uporabi se ob prvem zagonu novega zaporedja. Če je za prostor/napravo že shranjeno stanje, se nadaljuje od njega.</small></td>';
 print '</tr>';
 
 print '<tr class="oddeven">';

@@ -19,6 +19,7 @@ if (empty($user->admin)) {
 }
 
 require_once DOL_DOCUMENT_ROOT . '/includes/tecnickcom/tcpdf/tcpdf.php';
+require_once __DIR__ . '/_numbering.php';
 
 function furs_act_h($value)
 {
@@ -37,7 +38,6 @@ function furs_act_date($value, $fallback)
     return $value;
 }
 
-$defaultNumbering = 'Zaporedne številke računov se dodeljujejo po posamezni elektronski napravi za izdajanje računov v poslovnem prostoru. V tem informacijskem sistemu je zaporedna številka računa numerični ID računa v Dolibarrju (rowid), ki se dodeli samodejno, je enolična in naraščajoča. Številčenje se ne začne znova vsako koledarsko leto.';
 $place = trim(GETPOST('place', 'restricthtml'));
 if ($place === '') {
     $place = (string) ($mysoc->town ?? '');
@@ -55,10 +55,8 @@ $signerRole = trim(GETPOST('signer_role', 'restricthtml'));
 if ($signerRole === '') {
     $signerRole = 'odgovorna oseba';
 }
-$numbering = trim(GETPOST('numbering_rule', 'restricthtml'));
-if ($numbering === '') {
-    $numbering = $defaultNumbering;
-}
+$numberingInfo = furs_numbering_info($db, $conf);
+$numbering = $numberingInfo['text'];
 
 $companyTax = preg_replace('/\D+/', '', (string) ($conf->global->MAIN_INFO_TVAINT ?? ($mysoc->tva_intra ?? '')));
 if (strlen($companyTax) > 8) {
@@ -90,6 +88,9 @@ $typeLabels = array(
 );
 $companyAddress = trim((string) ($mysoc->address ?? '') . ', ' . trim((string) ($mysoc->zip ?? '') . ' ' . (string) ($mysoc->town ?? '')), ', ');
 $companyName = (string) ($mysoc->name ?? '');
+$companyPhone = trim((string) ($mysoc->phone ?? ''));
+$companyEmail = trim((string) ($mysoc->email ?? ''));
+$companyWeb = trim((string) ($mysoc->url ?? ''));
 $actDateDis = date('j. n. Y', strtotime($actDate));
 $startDateDis = date('j. n. Y', strtotime($startDate));
 
@@ -108,11 +109,26 @@ table.border th { background-color:#eee; font-weight:bold; }
 $html .= '<h1>INTERNI AKT</h1>';
 $html .= '<h2>o popisu poslovnih prostorov, dodelitvi oznak poslovnim prostorom in pravilih za dodeljevanje zaporednih številk računov</h2>';
 $html .= '<p>V skladu s šestim odstavkom 5. člena Zakona o davčnem potrjevanju računov (ZDavPR) odgovorna oseba ' . furs_act_h($companyName) . (($companyAddress !== '') ? ', ' . furs_act_h($companyAddress) : '') . ', davčna številka ' . furs_act_h($companyTax) . ', ' . furs_act_h($signer) . ', ' . furs_act_h($signerRole) . ', sprejema</p>';
+$html .= '<table class="border"><tr><th style="width:28%">Zavezanec</th><td>' . furs_act_h($companyName) . '</td></tr>';
+if ($companyAddress !== '') {
+    $html .= '<tr><th>Naslov</th><td>' . furs_act_h($companyAddress) . '</td></tr>';
+}
+$html .= '<tr><th>Davčna številka</th><td>' . furs_act_h($companyTax) . '</td></tr>';
+if ($companyPhone !== '') {
+    $html .= '<tr><th>Telefon</th><td>' . furs_act_h($companyPhone) . '</td></tr>';
+}
+if ($companyEmail !== '') {
+    $html .= '<tr><th>E-pošta</th><td>' . furs_act_h($companyEmail) . '</td></tr>';
+}
+if ($companyWeb !== '') {
+    $html .= '<tr><th>Splet</th><td>' . furs_act_h($companyWeb) . '</td></tr>';
+}
+$html .= '</table>';
 
 $html .= '<p><strong>1. člen</strong><br>S tem internim aktom se ureja popis poslovnih prostorov in dodelitev oznak poslovnim prostorom ter predpisujejo pravila za dodeljevanje zaporednih številk računov v družbi ' . furs_act_h($companyName) . (($companyAddress !== '') ? ', ' . furs_act_h($companyAddress) : '') . ', davčna številka ' . furs_act_h($companyTax) . '.</p>';
 
 $html .= '<p><strong>2. člen</strong><br>Popis poslovnih prostorov z dodeljenimi oznakami, pripadajočimi naslovi in identifikacijskimi oznakami iz registra nepremičnin:</p>';
-$html .= '<table class="border"><tr><th>Oznaka poslovnega prostora</th><th>Naslov poslovnega prostora</th><th>Katastrska občina</th><th>Številka stavbe</th><th>Del stavbe</th><th>Vrsta poslovnega prostora</th></tr>';
+$html .= '<table class="border"><tr><th>Oznaka poslovnega prostora</th><th>Naslov poslovnega prostora</th><th>Katastrska občina</th><th>Številka stavbe</th><th>Del stavbe</th><th>Vrsta poslovnega prostora</th><th>Veljaven od</th></tr>';
 foreach ($premises as $p) {
     $address = '-';
     $cadastral = '-';
@@ -128,7 +144,8 @@ foreach ($premises as $p) {
         $section = isset($re['PropertyID']['BuildingSectionNumber']) ? (string) $re['PropertyID']['BuildingSectionNumber'] : '-';
     }
     $type = isset($typeLabels[$p->premise_type]) ? $typeLabels[$p->premise_type] : (string) $p->premise_type;
-    $html .= '<tr><td>' . furs_act_h($p->premise_id) . '</td><td>' . furs_act_h($address) . '</td><td>' . furs_act_h($cadastral) . '</td><td>' . furs_act_h($building) . '</td><td>' . furs_act_h($section) . '</td><td>' . furs_act_h($type) . '</td></tr>';
+    $validity = !empty($p->validity_date) ? date('j. n. Y', strtotime($p->validity_date)) : '-';
+    $html .= '<tr><td>' . furs_act_h($p->premise_id) . '</td><td>' . furs_act_h($address) . '</td><td>' . furs_act_h($cadastral) . '</td><td>' . furs_act_h($building) . '</td><td>' . furs_act_h($section) . '</td><td>' . furs_act_h($type) . '</td><td>' . furs_act_h($validity) . '</td></tr>';
 }
 $html .= '</table>';
 
