@@ -42,6 +42,8 @@ $zoi = (string) $fursLog->zoi;
 $eor = (string) $fursLog->eor;
 $taxNumber = (string) ($fursLog->tax_number ?: preg_replace('/\D+/', '', (string) ($mysoc->tva_intra ?? '')));
 $issueDateTime = (string) ($fursLog->issue_datetime ?: $fursLog->date_creation);
+$isCreditNote = ((int) $invoice->type === 2);
+$documentTitle = $isCreditNote ? 'Davčno potrjen dobropis / storno' : 'Davčno potrjen gotovinski račun';
 $codeType = strtoupper(trim(getDolGlobalString('FURS_CODE_TYPE', 'QR')));
 if (!in_array($codeType, array('QR', 'CODE128'), true)) {
     $codeType = 'QR';
@@ -115,7 +117,7 @@ table.furs-lines { width:100%; border-collapse:collapse; margin-top:14px; font-s
     </div>
   </div>
 
-  <h2 class="furs-title">Davčno potrjen gotovinski račun</h2>
+  <h2 class="furs-title"><?php echo furs_h($documentTitle); ?></h2>
   <p class="furs-party"><strong>Kupec:</strong> <?php
     $customerName = '';
     if (!empty($invoice->thirdparty)) {

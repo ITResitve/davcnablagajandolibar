@@ -191,6 +191,7 @@ print load_fiche_titre('Poslovni prostori – BusinessPremiseID', $linkback, 'ti
 furs_admin_tabs('premises');
 
 print '<div class="info" style="margin-bottom:1em">Po tehnični specifikaciji FURS v3.3 je treba poslovni prostor pred pošiljanjem računov prijaviti z <code>BusinessPremiseRequest</code> na <code>/v1/cash_registers/invoices/register</code>. Brez prijave FURS vrne napako S006 »Podatki o poslovnem prostoru niso posredovani«. Trenutno uporabljen prostor: <strong>' . dol_escape_htmltag($activePremise ?: 'ni izbran') . '</strong>.</div>';
+print '<div class="warning" style="margin-bottom:1em"><strong>Zapiranje prostora (ClosingTag=Z):</strong> modul zapiranja še ne pošilja. Če želite poslovni prostor trajno zapreti, odprite <a href="https://edavki.durs.si" target="_blank" rel="noopener">eDavke</a>, v obrazcu za prijavo/spremembo poslovnega prostora vnesite njegovo oznako in oddajte spremembo z oznako zaprtja (<code>ClosingTag=Z</code>). Po zaprtju v tem prostoru ne izdajajte več računov in ga v FURS nastavitvah zamenjajte z drugim odprtim prostorom. Brisanje zapisa v modulu ne zapre prostora pri FURSU.</div>';
 
 print '<h3>Prijavljeni prostori</h3>';
 print '<table class="noborder centpercent">';

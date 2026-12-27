@@ -74,6 +74,7 @@ print '<h2 style="margin-top:28px">3. Kaj še morate hraniti</h2>';
 print '<ul>';
 print '<li><strong>Interni akt:</strong> hranite podpisan izvod in ga predložite na zahtevo davčnega organa. Ne pošiljajte ga na FURS.</li>';
 print '<li><strong>Obvestilo:</strong> objavljeno mora biti ves čas, ne le ob prvem obisku. Če imate več poslovnih prostorov, je treba obvestilo objaviti v vsakem od njih.</li>';
+print '<li><strong>Zapiranje poslovnega prostora:</strong> modul tega ne pošilja sam. Za trajno zaprtje v eDavkih na obrazcu za prijavo/spremembo poslovnega prostora oddajte spremembo z <code>ClosingTag=Z</code>. Po zaprtju v tem prostoru ne izdajajte več računov in ga zamenjajte tudi v FURS nastavitvah. Brisanje zapisa v modulu prostora pri FURSU ne zapre.</li>';
 print '<li><strong>Računi in evidence:</strong> izdane račune in podatke o njih hranite v skladu z ZDavP-2; dnevnik FURS modula je v tabeli <code>llx_furs_log</code>. Računi so še vedno predmet ZDDV-1 in računovodskih pravil.</li>';
 print '<li><strong>Pooblastilo za eDavki:</strong> če dostop do eDavkov prepustite drugi osebi, je to ločeno pooblastilo zunanje osebe; ni obvezni sestavni del blagajniške dokumentacije in v tej predlogi ni vključeno.</li>';
 print '</ul>';

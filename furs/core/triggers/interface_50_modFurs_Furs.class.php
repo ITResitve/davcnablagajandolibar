@@ -30,19 +30,26 @@ class InterfaceFurs extends DolibarrTriggers
 
             // Check if we need to validate based on settings and payment type
             $mode = empty($conf->global->FURS_VALIDATION_MODE) ? 'cash_only' : $conf->global->FURS_VALIDATION_MODE;
-            
-            $is_cash = false;
-            // Determine if cash based on payment modes
-            // In Dolibarr: 4=Cash, 6=Card. Usually 2=Bank Transfer.
-            if (!empty($object->mode_reglement_id)) {
-                // If it's not a bank transfer (ID 2 or 3 depending on setup), we consider it cash for FURS
-                $is_cash = !in_array($object->mode_reglement_id, array(2, 3)); 
-            }
 
             if ($mode === 'cash_only') {
+                // Explicit mapping: each Dolibarr payment mode (llx_c_paiement.id)
+                // must be marked as cash (including cards/cheques/direct payments)
+                // or non-cash. Never infer this from hard-coded IDs.
+                $mapped = json_decode((string) ($conf->global->FURS_CASH_PAYMENT_MODES ?? '[]'), true);
+                if (!is_array($mapped)) {
+                    $mapped = array();
+                }
+                $mapped = array_values(array_unique(array_map('intval', $mapped)));
+                if (empty($mapped)) {
+                    $this->error = 'Način potrjevanja »samo gotovinski« je vklopljen, načini plačila za FURS pa niso mapirani. Odprite FURS nastavitve in označite gotovinske načine plačila.';
+                    $this->errors = array($this->error);
+                    return -1;
+                }
+                $paymentModeId = !empty($object->mode_reglement_id) ? (int) $object->mode_reglement_id : 0;
+                $is_cash = ($paymentModeId > 0 && in_array($paymentModeId, $mapped, true));
                 if (!$is_cash) {
-                    // Skip non-cash validation
-                    return 1; 
+                    // Explicitly mapped non-cash invoice: not sent to FURS.
+                    return 1;
                 }
             }
 
@@ -51,6 +58,9 @@ class InterfaceFurs extends DolibarrTriggers
 
             $result = $fursApi->validateInvoice($object);
             if ($result < 0) {
+                if (!empty($fursApi->lastRetryable)) {
+                    $fursApi->queueRetry($object);
+                }
                 $this->error = $fursApi->error;
                 $this->errors = $fursApi->errors;
                 return -1; // Block validation

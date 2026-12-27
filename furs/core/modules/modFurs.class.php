@@ -23,14 +23,17 @@ class modFurs extends DolibarrModules
         $this->module_position = 50;
         $this->name = preg_replace('/^mod/i', '', get_class($this));
         $this->description = "Davčno potrjevanje računov (FURS Slovenija)";
-        $this->version = '1.5.0';
+        $this->version = '1.6.0';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         $this->picto = 'technic';
 
         // Data directories to create when module is enabled
         $this->dirs = array("/furs/class", "/furs/admin", "/furs/sql", "/furs/core/triggers");
         // Needed so Dolibarr loads core/triggers/interface_*.class.php from this module.
-        $this->module_parts = array('triggers' => 1);
+        $this->module_parts = array(
+            'triggers' => 1,
+            'hooks' => array('pdfgeneration'),
+        );
         $this->config_page_url = array("setup.php@furs");
 
         $this->depends = array('modFacture');
@@ -51,6 +54,27 @@ class modFurs extends DolibarrModules
         $this->const[] = array('FURS_SOFTWARE_SUPPLIER_TAX', 'chaine', '', 'Davčna številka ponudnika programske opreme', 0);
         $this->const[] = array('FURS_NUMBERING_MODE', 'chaine', 'rowid', 'Način številčenja: rowid, yearly ali continuous', 0);
         $this->const[] = array('FURS_NUMBERING_START', 'chaine', '1', 'Začetna številka zaporedja', 0);
+        $this->const[] = array('FURS_CASH_PAYMENT_MODES', 'chaine', '[]', 'Načini plačila (ID), ki štejejo za gotovinsko poslovanje', 0);
+        $this->const[] = array('FURS_RETRY_MINUTES', 'chaine', '5', 'Ponovni poskus neuspešno potrjenih računov po toliko minutah', 0);
+
+        // Cron module job. Runs every minute; FURS_RETRY_MINUTES controls when
+        // an individual failed invoice becomes due.
+        $this->cronjobs = array(
+            0 => array(
+                'label' => 'FURS – ponovni poskus potrditve neuspešnih računov',
+                'jobtype' => 'method',
+                'class' => '/custom/furs/class/furscron.class.php',
+                'objectname' => 'FursCron',
+                'method' => 'retryPending',
+                'parameters' => '',
+                'comment' => 'Ponovno poskusi potrditi račune, ki so zaradi povezave ali napake FURS ostali v osnutku.',
+                'frequency' => 1,
+                'unitfrequency' => 60,
+                'status' => 1,
+                'test' => 'isModEnabled("furs")',
+                'priority' => 50,
+            ),
+        );
 
         // Rights
         $this->rights = array();

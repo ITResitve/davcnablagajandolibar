@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.5.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.6.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -22,6 +22,14 @@ uporabljajo več.
 - omogoča tisk FURS potrjenega računa z EOR, ZOI, časom izdaje in operaterjem;
   pod ZOI privzeto natisne **eno QR kodo**, uporabnik pa lahko izbere tudi
   **1D – tri kode Code 128**.
+- pri navadnem PDF računu doda prilogo z EOR, ZOI, operaterjem in izbrano kodo
+  v isto PDF datoteko;
+- podpira dobropise/stornacije z negativnimi zneski in sklicem na prvotni FURS
+  račun;
+- omogoča eksplicitno mapiranje Dolibarrovih načinov plačila na gotovinsko
+  poslovanje po ZDavPR;
+- pri prekinitvi povezave osnutek uvrsti v čakalno vrsto in ga po nastavljenem
+  intervalu ponovno poskusi potrditi s cron opravilom.
 
 Obe kodi vsebujeta isti 60-mestni zapis ZOI po poglavju 11 dokumentacije v3.3
 (39 števk ZOI v desetiški obliki + 8 števk davčne številke + 12 števk
@@ -160,16 +168,34 @@ EOR, ZOI, operaterja ter QR kodo oziroma tri črtne kode, izbrane v nastavitvah
   vrednostmi.
 - Uspešen odgovor FURS in EOR sta shranjena v dnevniku; neuspešen poskus se
   zapiše z negativnim statusom in besedilom napake.
+- **Načini plačila:** v FURS nastavitvah je seznam vseh načinov plačila iz
+  Dolibarrja. Obkljukajte tiste, ki se po ZDavPR štejejo za gotovinsko
+  poslovanje (npr. Gotovina, Kreditna kartica, Ček). Če je izbran način
+  »samo gotovinski« in mapiranje ni izpolnjeno, modul potrditev zavrne z
+  opozorilom. Na testu so označeni ID 4, 6 in 7; Bančni transfer (ID 2) in
+  Debetni nalog (ID 3) se ne pošiljata FURSU.
+- **Dobropisi in stornacije:** podprt je Dolibarr dobropis tipa 2 (tudi celoten
+  storno). Zneski in DDV so negativni, zahtevek pa vsebuje `ReferenceInvoice` s
+  prvotnimi FURS identifikatorji in datumom izdaje. Izvirni račun mora biti
+  uspešno potrjen in shranjen v `llx_furs_log`.
+- **Ponovni poskusi po prekinitvi:** pri napaki povezave ali strežnika (cURL,
+  timeout, HTTP 5xx/408/429) se osnutek vpiše v čakalno vrsto
+  `llx_furs_retry` (MyISAM, da vpis preživi rollback transakcije). Interval
+  določa `FURS_RETRY_MINUTES` (privzeto 5 minut). Cron opravilo
+  **FURS – ponovni poskus potrditve neuspešnih računov** teče vsako minuto in
+  za vsak due zapis znova pokliče potrditev z izvirnim uporabnikom/operaterjem.
+  Potrebna sta vklopljen modul **Cron** in delujoč zagon Dolibarr cron na
+  strežniku (`scripts/cron/cron_run_jobs.php` oziroma URL cron z varnostnim
+  ključem).
+- **ClosingTag=Z:** modul zapiranja prostora ne pošilja. Navodila so na strani
+  FURS poslovni prostori in v dokumentaciji: v eDavkih oddajte spremembo
+  prostora z oznako zaprtja, nato prostor zamenjajte tudi v nastavitvah modula.
 
 ## Trenutne omejitve
 
-- Podprti so pozitivni računi; dobropisi in stornacije se zavrnejo z jasno
-  napako (niso še implementirani s sklicem na originalni račun).
 - Avtomatski prostori tipa D/E/F in zapiranje prostora s `ClosingTag=Z` še
   nista v obrazcu; nepremični in premični tipi A/B/C so podprti.
-- Ob prekinitvi povezave se potrditev računa zavrne; poznejše potrjevanje po
-  postopku ZDavPR še ni avtomatizirano.
-- To je tiskani FURS izpis modula, ne poseg v standardni Dolibarr PDF model
-  računa.
-- Način »samo gotovinski« trenutno uporablja poenostavljeno prepoznavanje po
-  načinu plačila; za produkcijo je treba načine plačila eksplicitno preslikati.
+- Samopostrežna izdaja brez prisotne osebe (davčna številka zavezanca kot
+  operater) še nima ločenega načina.
+- Ponovni poskus je uspešen le, če ima uporabnik še vedno veljavno mapiranje
+  operaterja in način plačila ustreza takrat veljavni nastavitvi.

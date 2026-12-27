@@ -36,6 +36,18 @@ if ($action == 'update') {
     $codeType = strtoupper(GETPOST('furs_code_type', 'aZ09'));
     $numberingMode = strtolower(GETPOST('furs_numbering_mode', 'alpha'));
     $numberingStart = (int) GETPOST('furs_numbering_start', 'int');
+    $retryMinutes = (int) GETPOST('furs_retry_minutes', 'int');
+    $cashModes = array();
+    if (!empty($_POST['furs_cash_modes']) && is_array($_POST['furs_cash_modes'])) {
+        foreach ($_POST['furs_cash_modes'] as $cashModeId) {
+            $cashModeId = (int) $cashModeId;
+            if ($cashModeId > 0) {
+                $cashModes[] = $cashModeId;
+            }
+        }
+    }
+    $cashModes = array_values(array_unique($cashModes));
+    sort($cashModes);
 
     if (!in_array($furs_env, array('test', 'prod'), true)) {
         $furs_env = 'test';
@@ -63,6 +75,9 @@ if ($action == 'update') {
     if ($numberingStart < 1) {
         $numberingStart = 1;
     }
+    if ($retryMinutes < 1) {
+        $retryMinutes = 5;
+    }
 
     $db->begin();
     $error = 0;
@@ -82,6 +97,10 @@ if ($action == 'update') {
     $res = dolibarr_set_const($db, "FURS_NUMBERING_MODE", $numberingMode, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
     $res = dolibarr_set_const($db, "FURS_NUMBERING_START", (string) $numberingStart, 'chaine', 0, '', $conf->entity);
+    if (!$res) $error++;
+    $res = dolibarr_set_const($db, "FURS_CASH_PAYMENT_MODES", json_encode($cashModes), 'chaine', 0, '', $conf->entity);
+    if (!$res) $error++;
+    $res = dolibarr_set_const($db, "FURS_RETRY_MINUTES", (string) $retryMinutes, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
 
     if (!empty($furs_pwd) || $furs_pwd === '0') {
@@ -196,6 +215,31 @@ print '</tr>';
 print '<tr class="oddeven">';
 print '<td>Začetna številka zaporedja</td>';
 print '<td><input type="number" name="furs_numbering_start" min="1" class="flat" value="' . $numberingStart . '"><br><small>Uporabi se ob prvem zagonu novega zaporedja. Če je za prostor/napravo že shranjeno stanje, se nadaljuje od njega.</small></td>';
+print '</tr>';
+
+$cashModesSaved = json_decode((string) ($conf->global->FURS_CASH_PAYMENT_MODES ?? '[]'), true);
+if (!is_array($cashModesSaved)) {
+    $cashModesSaved = array();
+}
+$cashModesSaved = array_map('intval', $cashModesSaved);
+print '<tr class="oddeven">';
+print '<td>Načini plačila, ki štejejo za gotovinsko poslovanje</td>';
+print '<td><em>Obkljukajte načine, ki se po ZDavPR štejejo za gotovino (npr. gotovina, plačilne kartice, ček). Bank transfer in direktna obremenitev praviloma nista gotovinsko plačilo. To mapiranje se uporabi samo v načinu »samo gotovinski«.</em><br>';
+$paymentRes = $db->query("SELECT id, code, libelle FROM " . MAIN_DB_PREFIX . "c_paiement ORDER BY id");
+if ($paymentRes) {
+    while ($pay = $db->fetch_object($paymentRes)) {
+        print '<label style="display:block;margin:3px 0"><input type="checkbox" name="furs_cash_modes[]" value="' . ((int) $pay->id) . '"' . (in_array((int) $pay->id, $cashModesSaved, true) ? ' checked' : '') . '> ' . dol_escape_htmltag($pay->libelle) . ' <span class="opacitymedium">(' . dol_escape_htmltag($pay->code) . ', ID ' . ((int) $pay->id) . ')</span></label>';
+    }
+} else {
+    print '<span class="error">Načinov plačila ni mogoče prebrati iz baze.</span>';
+}
+print '<br><small>Če je izbran način »samo gotovinski« in noben način ni obkljukan, bo modul potrditev zavrnil z opozorilom (da ne bi neopazno izpustil računov).</small></td>';
+print '</tr>';
+
+$retryMinutes = max(1, (int) ($conf->global->FURS_RETRY_MINUTES ?? 5));
+print '<tr class="oddeven">';
+print '<td>Ponovni poskus po prekinitvi povezave</td>';
+print '<td><input type="number" name="furs_retry_minutes" min="1" max="10080" class="flat" value="' . $retryMinutes . '"> minut<br><small>Velja za račune v osnutku, pri katerih je FURS klic odpovedal zaradi povezave ali strežniške napake. Potrebuje vklopljen modul Cron in delujoč Dolibarr cron (periodično opravilo FURS – ponovni poskus).</small></td>';
 print '</tr>';
 
 print '<tr class="oddeven">';

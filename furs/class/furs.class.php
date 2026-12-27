@@ -31,6 +31,8 @@ class FursAPI
     public $lastRequest = '';
     /** @var string */
     public $lastResponse = '';
+    /** @var bool True when the last failure may succeed on retry (network/server) */
+    public $lastRetryable = false;
 
     private $notBeforeIssue = 0;
 
@@ -56,6 +58,7 @@ class FursAPI
         $this->lastMessageId = '';
         $this->lastRequest = '';
         $this->lastResponse = '';
+        $this->lastRetryable = false;
 
         $issueTimestamp = dol_now();
         $zoi = '';
@@ -69,11 +72,10 @@ class FursAPI
                 throw new Exception('Ni veljavnega računa za davčno potrjevanje.');
             }
 
-            // Credit notes need a reference to the original invoice. They are
-            // deliberately rejected until that mapping is properly implemented.
-            if ((int) $object->type === 2) {
-                throw new Exception('Dobropisi še niso podprti v tej različici modula.');
-            }
+            // Dolibarr credit notes have negative amounts and reference the
+            // original invoice. FURS calls this a storno/dobropis and requires
+            // the original FURS identifiers and issue date in ReferenceInvoice.
+            $isCreditNote = ((int) $object->type === 2);
 
             $settings = $this->getSettings();
             $certificate = $this->loadCertificate($settings['cert_path'], $settings['cert_password']);
@@ -130,6 +132,14 @@ class FursAPI
             $totalTtc = round((float) $object->total_ttc, 2);
             $invoiceAmount = $totalTtc;
             $paymentAmount = $totalTtc;
+            if ($isCreditNote) {
+                $invoiceAmount = -abs($invoiceAmount);
+                $paymentAmount = -abs($paymentAmount);
+                foreach ($vatGroups as $key => $vatGroup) {
+                    $vatGroups[$key]['TaxableAmount'] = -abs($vatGroup['TaxableAmount']);
+                    $vatGroups[$key]['TaxAmount'] = -abs($vatGroup['TaxAmount']);
+                }
+            }
 
             $zoiDateTime = date('d.m.Y H:i:s', $issueTimestamp);
             $zoiBase = $taxNumber . $zoiDateTime . $invoiceNumber . $premiseId . $deviceId . number_format($invoiceAmount, 2, '.', '');
@@ -159,6 +169,17 @@ class FursAPI
                 $invoice['ForeignOperator'] = true;
             } else {
                 $invoice['OperatorTaxNumber'] = (int) $operatorTaxNumber;
+            }
+            if ($isCreditNote) {
+                $referenceInvoice = $this->getReferenceInvoice($object);
+                $invoice['ReferenceInvoice'] = array(array(
+                    'ReferenceInvoiceIdentifier' => array(
+                        'BusinessPremiseID' => (string) $referenceInvoice->business_premise_id,
+                        'ElectronicDeviceID' => (string) $referenceInvoice->electronic_device_id,
+                        'InvoiceNumber' => (string) $referenceInvoice->invoice_number,
+                    ),
+                    'ReferenceInvoiceIssueDateTime' => date('Y-m-d\TH:i:s', strtotime((string) $referenceInvoice->issue_datetime)),
+                ));
             }
 
             $payload = array(
@@ -280,6 +301,46 @@ class FursAPI
             $this->errors[] = $this->error;
             return -1;
         }
+    }
+
+    /**
+     * Persist a failed invoice validation for a later background retry.
+     *
+     * The retry queue uses MyISAM so the row survives the rollback of the
+     * surrounding Dolibarr invoice-validation transaction. Only transient
+     * network/server failures are queued; business/data errors are not retried.
+     *
+     * @param Facture $object
+     * @return bool
+     */
+    public function queueRetry($object)
+    {
+        if (!$this->lastRetryable || empty($object) || empty($object->id)) {
+            return false;
+        }
+        $minutes = max(1, (int) ($this->conf->global->FURS_RETRY_MINUTES ?? 5));
+        $now = dol_now();
+        $next = $now + $minutes * 60;
+        $table = MAIN_DB_PREFIX . 'furs_retry';
+        $fk = (int) $object->id;
+        $userId = (int) ($this->user->id ?? 0);
+        $error = $this->db->escape(substr((string) $this->error, 0, 1000));
+        $sel = $this->db->query("SELECT rowid FROM " . $table . " WHERE fk_facture = " . $fk . " AND status = 0 LIMIT 1");
+        if (!$sel) {
+            return false;
+        }
+        $row = $this->db->fetch_object($sel);
+        if ($row) {
+            $sql = "UPDATE " . $table . " SET attempts = attempts + 1, fk_user = " . $userId
+                . ", next_attempt = '" . $this->db->escape($this->db->idate($next)) . "'"
+                . ", date_last_attempt = '" . $this->db->escape($this->db->idate($now)) . "'"
+                . ", last_error = '" . $error . "' WHERE rowid = " . ((int) $row->rowid);
+        } else {
+            $sql = "INSERT INTO " . $table . " (fk_facture, fk_user, attempts, status, next_attempt, date_creation, date_last_attempt, last_error) VALUES ("
+                . $fk . ", " . $userId . ", 1, 0, '" . $this->db->escape($this->db->idate($next)) . "', '"
+                . $this->db->escape($this->db->idate($now)) . "', '" . $this->db->escape($this->db->idate($now)) . "', '" . $error . "')";
+        }
+        return (bool) $this->db->query($sql);
     }
 
     /**
@@ -497,6 +558,35 @@ class FursAPI
         );
     }
 
+    /**
+     * Return the successful FURS record of the invoice a credit note refers to.
+     *
+     * @param Facture $object Credit note
+     * @return stdClass
+     */
+    private function getReferenceInvoice($object)
+    {
+        $sourceId = (int) ($object->fk_facture_source ?? 0);
+        if ($sourceId <= 0) {
+            throw new Exception('Dobropis ni povezan z izvirnim računom (fk_facture_source).');
+        }
+        $sql = "SELECT business_premise_id, electronic_device_id, invoice_number, issue_datetime FROM "
+            . MAIN_DB_PREFIX . "furs_log WHERE fk_facture = " . $sourceId
+            . " AND status = 1 ORDER BY rowid DESC LIMIT 1";
+        $resql = $this->db->query($sql);
+        if (!$resql) {
+            throw new Exception('Ni mogoče prebrati podatkov izvirnega računa za dobropis.');
+        }
+        $row = $this->db->fetch_object($resql);
+        if (!$row) {
+            throw new Exception('Izvirni račun ni davčno potrjen pri FURSU; dobropisa ni mogoče poslati.');
+        }
+        if (empty($row->invoice_number) || empty($row->issue_datetime)) {
+            throw new Exception('Izvirni račun nima popolnih podatkov FURS za sklic.');
+        }
+        return $row;
+    }
+
     private function buildJwsHeader($certData)
     {
         $subject = $this->buildDnFromParsedName($certData['name'] ?? '');
@@ -633,6 +723,7 @@ class FursAPI
             throw new Exception('Razširitev PHP cURL ni na voljo.');
         }
         $ch = curl_init($url);
+        $this->lastRetryable = false;
         curl_setopt_array($ch, array(
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $body,
@@ -655,9 +746,13 @@ class FursAPI
         curl_close($ch);
         $this->lastResponse = (string) $response;
         if ($errno) {
+            $this->lastRetryable = true;
             throw new Exception('cURL napaka: ' . $error);
         }
         if ($httpCode !== 200) {
+            if ($httpCode >= 500 || $httpCode === 408 || $httpCode === 429) {
+                $this->lastRetryable = true;
+            }
             throw new Exception('FURS HTTP napaka: ' . $httpCode . ' ' . substr(strip_tags((string) $response), 0, 500));
         }
         return (string) $response;
