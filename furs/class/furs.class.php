@@ -211,6 +211,69 @@ class FursAPI
     }
 
     /**
+     * Register or update a business premise (BusinessPremiseRequest) at FURS.
+     *
+     * The premise must exist and be open at FURS before invoices carrying its
+     * BusinessPremiseID are sent. The request uses the same JSON/JWS transport
+     * and certificate as invoice validation.
+     *
+     * @param array $businessPremise BusinessPremise without TaxNumber (it is read from the certificate)
+     * @return int 1 on success, -1 on error
+     */
+    public function registerPremise($businessPremise)
+    {
+        $this->error = '';
+        $this->errors = array();
+        $this->lastRequest = '';
+        $this->lastResponse = '';
+        try {
+            if (!is_array($businessPremise) || empty($businessPremise['BusinessPremiseID'])) {
+                throw new Exception('Ni oznake poslovnega prostora.');
+            }
+            $settings = $this->getSettings();
+            $certificate = $this->loadCertificate($settings['cert_path'], $settings['cert_password']);
+            $taxNumber = $this->getTaxNumberFromCertificate($certificate['parsed']);
+            $this->assertCompanyTaxNumber($taxNumber);
+
+            $premise = array('TaxNumber' => (int) $taxNumber);
+            foreach (array('BusinessPremiseID', 'BPIdentifier', 'ValidityDate', 'SoftwareSupplier', 'SpecialNotes', 'ClosingTag') as $key) {
+                if (array_key_exists($key, $businessPremise) && $businessPremise[$key] !== '' && $businessPremise[$key] !== null) {
+                    $premise[$key] = $businessPremise[$key];
+                }
+            }
+            if (empty($premise['BusinessPremiseID']) || empty($premise['BPIdentifier']) || empty($premise['ValidityDate']) || empty($premise['SoftwareSupplier'])) {
+                throw new Exception('Prijava poslovnega prostora ni popolna (oznaka, tip, veljavnost in ponudnik programske opreme).');
+            }
+
+            $issueDateTime = date('Y-m-d\TH:i:s', dol_now());
+            $payload = array(
+                'BusinessPremiseRequest' => array(
+                    'Header' => array('MessageID' => $this->uuidv4(), 'DateTime' => $issueDateTime),
+                    'BusinessPremise' => $premise,
+                ),
+            );
+            $jws = $this->signJws($this->buildJwsHeader($certificate['parsed']), $payload, $certificate['certs']['pkey']);
+            $this->lastRequest = json_encode(array('payload' => $payload, 'token' => $jws), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $body = json_encode(array('token' => $jws), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $response = $this->httpPost($settings['register_url'], $body, $settings['cert_path'], $settings['cert_password'], $settings['ca_file']);
+            $this->lastResponse = $response;
+            $responsePayload = $this->verifyAndDecodeResponse($response);
+            if (!isset($responsePayload['BusinessPremiseResponse'])) {
+                throw new Exception('FURS odgovor ne vsebuje BusinessPremiseResponse.');
+            }
+            if (!empty($responsePayload['BusinessPremiseResponse']['Error'])) {
+                $err = $responsePayload['BusinessPremiseResponse']['Error'];
+                throw new Exception('FURS napaka ' . ($err['ErrorCode'] ?? '') . ': ' . ($err['ErrorMessage'] ?? 'Neznana napaka'));
+            }
+            return 1;
+        } catch (Throwable $e) {
+            $this->error = $e->getMessage();
+            $this->errors[] = $this->error;
+            return -1;
+        }
+    }
+
+    /**
      * @param Facture $object
      * @return array<int,array{TaxRate:float,TaxableAmount:float,TaxAmount:float}>
      */
@@ -276,6 +339,7 @@ class FursAPI
         return array(
             'environment' => $environment,
             'invoice_url' => $base . '/invoices',
+            'register_url' => $base . '/invoices/register',
             'cert_path' => $certPath,
             'cert_password' => $password,
             'ca_file' => $ca,

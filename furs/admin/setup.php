@@ -155,6 +155,11 @@ print '<td>Davčne številke operaterjev</td>';
 print '<td>OperatorTaxNumber je davčna številka fizične osebe, ki izda račun. Vpisana je za vsakega uporabnika Dolibarrja posebej. <a href="' . DOL_URL_ROOT . '/custom/furs/admin/operators.php">Uredi operaterje</a></td>';
 print '</tr>';
 
+print '<tr class="oddeven">';
+print '<td>Poslovni prostori pri FURSU</td>';
+print '<td>Poslovni prostor mora biti prijavljen pri FURSU, preden se uporabi njegova oznaka na računu. <a href="' . DOL_URL_ROOT . '/custom/furs/admin/premises.php">Prijavi / uredi poslovne prostore</a></td>';
+print '</tr>';
+
 $codeType = strtoupper($conf->global->FURS_CODE_TYPE ?? 'QR');
 print '<tr class="oddeven">';
 print '<td>Koda pod ZOI</td>';

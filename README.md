@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.2.1** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.3.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -41,7 +41,8 @@ uradnima primeroma iz dokumentacije (vključno z vodilno ničlo).
 3. Odprite nastavitve modula in nastavite:
    - okolje: `Test (VDZ)` ali `Produkcija`;
    - način potrjevanja: vsi računi ali samo gotovinski;
-   - `BusinessPremiseID` (poslovni prostor mora biti prijavljen pri FURS);
+   - `BusinessPremiseID` (poslovni prostor mora biti prijavljen pri FURS – uporabite
+     stran **FURS poslovni prostori**);
    - `ElectronicDeviceID` in `NumberingStructure` (`B` ali `C`);
    - **Davčne številke operaterjev** so vezane na posameznega uporabnika Dolibarrja;
      uredite jih na strani **FURS operaterji** (`/custom/furs/admin/operators.php`).
@@ -71,6 +72,26 @@ račun potrdil; globalna nastavitev operaterja ni več na voljo.
 Samopostrežna elektronska naprava oziroma izdaja brez prisotne osebe naj bi po
 dokumentaciji uporabila davčno številko zavezanca; ta različica zanjo še nima
 ločenega načina.
+
+## Poslovni prostor (BusinessPremiseID)
+
+Račun se izda na poslovnem prostoru, ki je prijavljen pri FURSU. Pred prvim
+računom s posamezno oznako je treba poslati `BusinessPremiseRequest` na
+`/v1/cash_registers/invoices/register`; sicer FURS vrne S006 »Podatki o
+poslovnem prostoru niso posredovani«. Modul ima za to stran **FURS poslovni
+prostori** (`/custom/furs/admin/premises.php`):
+
+- prikazuje lokalno shranjene prostore in omogoča izbiro prostora, ki se
+  uporablja pri računih;
+- pošlje prijavo/posodobitev prostora pri FURSU z istim JSON/JWS certifikatom;
+- omogoča tipe premičnega prostora `A`, `B`, `C` in nepremični prostor `RE` z
+  identifikacijo katastrske občine/stavbe/dela stavbe ter naslovom.
+
+Za nepremični prostor so polja ulica, hišna številka, naselje, pošta in
+poštna številka obvezna, prav tako številke katastrske občine, stavbe in dela
+stavbe. Za tip C (posamezna elektronska naprava brez drugega prostora) in
+premična tipa A/B se lokacija ne vpisuje. Prostori tipa avtomata D/E/F v tej
+različici še niso v obrazcu.
 
 Aktualni javni certifikati FURS so na strani eDavki
 (https://edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=dpr_teh_spec).
@@ -113,7 +134,8 @@ EOR, ZOI, operaterja ter QR kodo oziroma tri črtne kode, izbrane v nastavitvah
 
 - Podprti so pozitivni računi; dobropisi in stornacije se zavrnejo z jasno
   napako (niso še implementirani s sklicem na originalni račun).
-- Modul ne prijavlja poslovnega prostora sam; to je treba storiti pri FURS.
+- Avtomatski prostori tipa D/E/F in zapiranje prostora s `ClosingTag=Z` še
+  nista v obrazcu; nepremični in premični tipi A/B/C so podprti.
 - Ob prekinitvi povezave se potrditev računa zavrne; poznejše potrjevanje po
   postopku ZDavPR še ni avtomatizirano.
 - To je tiskani FURS izpis modula, ne poseg v standardni Dolibarr PDF model
