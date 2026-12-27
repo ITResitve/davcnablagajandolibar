@@ -42,7 +42,12 @@ $zoi = (string) $fursLog->zoi;
 $eor = (string) $fursLog->eor;
 $taxNumber = (string) ($fursLog->tax_number ?: preg_replace('/\D+/', '', (string) ($mysoc->tva_intra ?? '')));
 $issueDateTime = (string) ($fursLog->issue_datetime ?: $fursLog->date_creation);
-$barcode = FursBarcode::svg($zoi, $taxNumber, $issueDateTime);
+$codeType = strtoupper(trim(getDolGlobalString('FURS_CODE_TYPE', 'QR')));
+if (!in_array($codeType, array('QR', 'CODE128'), true)) {
+    $codeType = 'QR';
+}
+$barcode = FursBarcode::render($zoi, $taxNumber, $issueDateTime, $codeType);
+$isQr = ($barcode['kind'] === 'QR');
 $eorDisplay = preg_replace('/^([a-f0-9]{8})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{12})$/i', '$1-$2-$3-$4-$5', $eor);
 $environment = getDolGlobalString('FURS_ENVIRONMENT', 'test') === 'prod' ? 'Produkcija' : 'Testno okolje VDZ';
 function furs_h($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
@@ -79,6 +84,8 @@ table.furs-lines { width:100%; border-collapse:collapse; margin-top:14px; font-s
 .furs-barcodes { margin-top:14px; }
 .furs-barcodes .bc { box-sizing:border-box; margin:5px 0; padding:0 6mm; overflow:hidden; background:#fff; }
 .furs-barcodes svg { display:block; width:auto; max-width:100%; height:auto; margin:0 auto; }
+.furs-barcodes .bc--qr { padding:4mm; }
+.furs-barcodes .bc--qr svg { width:25mm; height:25mm; max-width:none; }
 .furs-foot { margin-top:24px; font-size:11px; color:#555; }
 @media print {
   body { padding:0; background:#fff; }
@@ -151,14 +158,14 @@ table.furs-lines { width:100%; border-collapse:collapse; margin-top:14px; font-s
     <p class="furs-code"><strong>EOR</strong> <code><?php echo furs_h($eorDisplay); ?></code></p>
     <p class="furs-code"><strong>ZOI</strong> <code><?php echo furs_h($zoi); ?></code></p>
     <p class="furs-code"><strong>Operater</strong> <code><?php echo furs_h($fursLog->operator_tax_number); ?></code></p>
-    <div class="furs-barcodes" aria-label="Črtne kode ZOI">
+    <div class="furs-barcodes" aria-label="<?php echo $isQr ? 'QR koda ZOI' : 'Črtne kode ZOI'; ?>">
       <?php foreach ($barcode['svg'] as $svg) : ?>
-        <div class="bc"><?php echo $svg; // SVG generated locally from our numeric record ?></div>
+        <div class="bc <?php echo $isQr ? 'bc--qr' : 'bc--1d'; ?>"><?php echo $svg; // SVG generated locally from our numeric record ?></div>
       <?php endforeach; ?>
     </div>
   </div>
 
-  <p class="furs-foot">FURS testno okolje VDZ · izpis je ustvarjen iz računa <?php echo furs_h($invoice->ref); ?> in zapisa FURS. Črtna koda predstavlja 60-mestni zapis ZOI po tehnični specifikaciji FURS v3.3.</p>
+  <p class="furs-foot"><?php echo furs_h($environment); ?> · izpis je ustvarjen iz računa <?php echo furs_h($invoice->ref); ?> in zapisa FURS. <?php echo $isQr ? 'QR koda' : 'Črtne kode'; ?> predstavljajo 60-mestni zapis ZOI po tehnični specifikaciji FURS v3.3.</p>
 </article>
 </body>
 </html>

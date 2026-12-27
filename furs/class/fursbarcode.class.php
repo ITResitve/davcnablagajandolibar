@@ -93,26 +93,81 @@ class FursBarcode
     }
 
     /**
-     * Return inline SVG barcode images for the given ZOI.
+     * Return inline SVG code images for the given ZOI.
+     *
+     * Allowed print types per FURS v3.3 chapter 11:
+     *  - QR: one 25 x 25 module QR code, error correction M, same 60 digit record;
+     *  - CODE128: three Code 128-C codes (3 x 20 data positions).
+     *
+     * The QR variant intentionally has no logo. Its quiet zone and physical
+     * size are enforced by the receipt CSS (25 mm code, 4 mm padding).
      *
      * @param string $zoi
      * @param string $taxNumber
      * @param string $issueDateTime
-     * @return array{record:string,blocks:string[],svg:string[]}
+     * @param string $type 'QR' or 'CODE128'
+     * @return array{record:string,kind:string,blocks:string[],svg:string[]}
      */
-    public static function svg($zoi, $taxNumber, $issueDateTime)
+    public static function render($zoi, $taxNumber, $issueDateTime, $type = 'QR')
     {
-        require_once DOL_DOCUMENT_ROOT . '/includes/tecnickcom/tcpdf/tcpdf_barcodes_1d.php';
         $record = self::dataRecord($zoi, $taxNumber, $issueDateTime);
+        $type = strtoupper(trim((string) $type));
+
+        if (in_array($type, array('QR', 'QRCODE', 'QR_CODE'), true)) {
+            require_once DOL_DOCUMENT_ROOT . '/includes/tecnickcom/tcpdf/tcpdf_barcodes_2d.php';
+            $barcode = new TCPDF2DBarcode($record, 'QRCODE,M');
+            $array = $barcode->getBarcodeArray();
+            if (empty($array['num_rows']) || empty($array['num_cols'])
+                || (int) $array['num_rows'] !== 25 || (int) $array['num_cols'] !== 25) {
+                throw new RuntimeException('FURS QR koda ni 25 x 25 modulov z ravnijo odprave napak M.');
+            }
+            if (($array['code'] ?? '') !== $record) {
+                throw new RuntimeException('QR koda ne vsebuje celotnega 60-mestnega zapisa ZOI.');
+            }
+            $code = $barcode->getBarcodeSVGcode(1, 1, '#000000');
+            $code = self::cleanSvg($code);
+            // TCPDF emits width="25" height="25" without a viewBox. Add one so
+            // the receipt CSS can scale the 25 modules to 25 mm printable size.
+            $code = preg_replace(
+                '/<svg\s+/',
+                '<svg viewBox="0 0 25 25" preserveAspectRatio="xMidYMid meet" ',
+                $code,
+                1
+            );
+            return array('record' => $record, 'kind' => 'QR', 'blocks' => array($record), 'svg' => array($code));
+        }
+
+        if ($type !== 'CODE128' && $type !== 'C128' && $type !== '1D') {
+            throw new InvalidArgumentException('Neznana vrsta kode za ZOI: ' . $type);
+        }
+        require_once DOL_DOCUMENT_ROOT . '/includes/tecnickcom/tcpdf/tcpdf_barcodes_1d.php';
         $blocks = self::splitForPrint($record);
         $svg = array();
         foreach ($blocks as $block) {
             $barcode = new TCPDFBarcode($block, 'C128C');
-            $code = $barcode->getBarcodeSVGcode(1.25, 34, '#000000');
-            $code = preg_replace('/^<\?xml[^>]*\?>\s*/', '', $code);
-            $code = preg_replace('/^<!DOCTYPE[^>]*>\s*/', '', $code);
-            $svg[] = $code;
+            $svg[] = self::cleanSvg($barcode->getBarcodeSVGcode(1.25, 34, '#000000'));
         }
-        return array('record' => $record, 'blocks' => $blocks, 'svg' => $svg);
+        return array('record' => $record, 'kind' => 'CODE128', 'blocks' => $blocks, 'svg' => $svg);
+    }
+
+    /**
+     * Backwards compatible alias. Code 128 remains available for configs that
+     * explicitly select it; new installations default to QR in the receipt.
+     *
+     * @param string $zoi
+     * @param string $taxNumber
+     * @param string $issueDateTime
+     * @param string $type
+     * @return array{record:string,kind:string,blocks:string[],svg:string[]}
+     */
+    public static function svg($zoi, $taxNumber, $issueDateTime, $type = 'CODE128')
+    {
+        return self::render($zoi, $taxNumber, $issueDateTime, $type);
+    }
+
+    private static function cleanSvg($code)
+    {
+        $code = preg_replace('/^<\?xml[^>]*\?>\s*/', '', (string) $code);
+        return preg_replace('/^<!DOCTYPE[^>]*>\s*/', '', (string) $code);
     }
 }

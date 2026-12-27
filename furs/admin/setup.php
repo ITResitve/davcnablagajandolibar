@@ -33,6 +33,7 @@ if ($action == 'update') {
     $device = GETPOST('furs_electronic_device_id', 'aZ09');
     $structure = GETPOST('furs_numbering_structure', 'alpha');
     $operator = GETPOST('furs_operator_tax_number', 'alpha');
+    $codeType = strtoupper(GETPOST('furs_code_type', 'aZ09'));
 
     if (!in_array($furs_env, array('test', 'prod'), true)) {
         $furs_env = 'test';
@@ -55,6 +56,9 @@ if ($action == 'update') {
         setEventMessages('Davčna številka operaterja mora imeti 8 števk.', null, 'errors');
         $operator = '';
     }
+    if (!in_array($codeType, array('QR', 'CODE128'), true)) {
+        $codeType = 'QR';
+    }
 
     $db->begin();
     $error = 0;
@@ -70,6 +74,8 @@ if ($action == 'update') {
     $res = dolibarr_set_const($db, "FURS_NUMBERING_STRUCTURE", $structure, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
     $res = dolibarr_set_const($db, "FURS_OPERATOR_TAX_NUMBER", $operator, 'chaine', 0, '', $conf->entity);
+    if (!$res) $error++;
+    $res = dolibarr_set_const($db, "FURS_CODE_TYPE", $codeType, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
 
     if (!empty($furs_pwd) || $furs_pwd === '0') {
@@ -154,6 +160,15 @@ print '</tr>';
 print '<tr class="oddeven">';
 print '<td>Davčna številka operaterja (OperatorTaxNumber)</td>';
 print '<td><input type="text" name="furs_operator_tax_number" value="' . dol_escape_htmltag($conf->global->FURS_OPERATOR_TAX_NUMBER ?? '') . '" class="flat" maxlength="8" pattern="\d{8}" placeholder="8 števk, npr. 12345678"></td>';
+print '</tr>';
+
+$codeType = strtoupper($conf->global->FURS_CODE_TYPE ?? 'QR');
+print '<tr class="oddeven">';
+print '<td>Koda pod ZOI</td>';
+print '<td><select name="furs_code_type" class="flat">';
+print '<option value="QR"' . ($codeType !== 'CODE128' ? ' selected' : '') . '>QR – ena koda 25 × 25 modulov, raven M (privzeto)</option>';
+print '<option value="CODE128"' . ($codeType === 'CODE128' ? ' selected' : '') . '>1D – tri kode Code 128 (3 × 20 mest)</option>';
+print '</select><br><small>QR je enakovredna alternativa po poglavju 11 dokumentacije FURS v3.3. Koda se natisne pod tekstovnim ZOI.</small></td>';
 print '</tr>';
 
 print '<tr class="oddeven">';

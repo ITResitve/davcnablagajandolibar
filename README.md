@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.1.1** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.2.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -19,14 +19,18 @@ uporabljajo več.
   certifikatom;
 - preveri podpis odgovora FURS in EOR shrani v `llx_furs_log`;
 - če odgovor ne vsebuje veljavnega EOR, potrditev računa zavrne;
-- omogoča tisk FURS potrjenega računa z EOR, ZOI, časom izdaje, operaterjem in
-  tremi črtnimi kodami Code 128 pod ZOI.
+- omogoča tisk FURS potrjenega računa z EOR, ZOI, časom izdaje in operaterjem;
+  pod ZOI privzeto natisne **eno QR kodo**, uporabnik pa lahko izbere tudi
+  **1D – tri kode Code 128**.
 
-Črtna koda je izračunana iz 60-mestnega zapisa ZOI po poglavju 11 dokumentacije
-v3.3 (39 števk ZOI v desetiški obliki + 8 števk davčne številke + 12 števk
-datuma/časa + kontrolna števka). Za tisk 3 × 20 podatkovnih mest se uporabi
-predpona `4` in zaporedna številka kode. Zaporedje je preverjeno z uradnima
-primeroma iz dokumentacije (vključno z vodilno ničlo).
+Obe kodi vsebujeta isti 60-mestni zapis ZOI po poglavju 11 dokumentacije v3.3
+(39 števk ZOI v desetiški obliki + 8 števk davčne številke + 12 števk
+datuma/časa + kontrolna števka). Dokumentacija dovoljuje QR, PDF417 ali več
+Code 128; modul ponuja QR ali Code 128. QR je 25 × 25 modulov, raven odprave
+napak M, natisnjen je v velikosti 25 × 25 mm z najmanj 4 mm prazne obrobe in
+brez logotipa. Pri 1D različici se 60-mestni zapis razdeli v 3 × 20 podatkovnih
+mest s predpono `4` in zaporedno številko kode. Zaporedje je preverjeno z
+uradnima primeroma iz dokumentacije (vključno z vodilno ničlo).
 
 ## Namestitev
 
@@ -40,6 +44,8 @@ primeroma iz dokumentacije (vključno z vodilno ničlo).
    - `BusinessPremiseID` (poslovni prostor mora biti prijavljen pri FURS);
    - `ElectronicDeviceID` in `NumberingStructure` (`B` ali `C`);
    - `OperatorTaxNumber` (8-mestna davčna številka operaterja);
+   - **Koda pod ZOI:** `QR` (privzeto, ena QR koda 25 × 25 modulov, raven M)
+     ali `1D` (tri kode Code 128);
    - naložite `.p12` certifikat in vnesite njegovo geslo.
 4. V **Nastavitve > Podjetje/Organizacija** morata biti pravilna naziv in davčna
    številka podjetja. Modul preveri, da se davčna številka v certifikatu ujema z
@@ -51,7 +57,7 @@ V mapi `furs/certs/furs-ca.pem` je javno korensko in vmesno potrdilo SI-TRUST /
 SIGOV-CA2 za preverjanje TLS povezave. Testni in produkcijski osebni `.p12`
 certifikat ter njegovo geslo **nikoli ne sodita v git**.
 
-## Izpis z črtno kodo
+## Izpis s kodo pod ZOI
 
 Po uspešni FURS potrditvi računa odprite:
 
@@ -60,7 +66,8 @@ Po uspešni FURS potrditvi računa odprite:
 ```
 
 Stran je namenjena tiskanju (`Natisni račun`). Prikazuje podatke izračuna,
-EOR, ZOI, operaterja in črtne kode. Za primer v testu je to
+EOR, ZOI, operaterja ter QR kodo oziroma tri črtne kode, izbrane v nastavitvah
+(`FURS_CODE_TYPE`). Za primer v testu je to
 `/custom/furs/receipt.php?facid=3` za račun `IN2612-0002`.
 
 ## Tehnične podrobnosti

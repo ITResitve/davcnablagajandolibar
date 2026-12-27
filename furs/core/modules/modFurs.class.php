@@ -23,7 +23,7 @@ class modFurs extends DolibarrModules
         $this->module_position = 50;
         $this->name = preg_replace('/^mod/i', '', get_class($this));
         $this->description = "Davčno potrjevanje računov (FURS Slovenija)";
-        $this->version = '1.1.1';
+        $this->version = '1.2.0';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         $this->picto = 'technic';
 
@@ -48,6 +48,7 @@ class modFurs extends DolibarrModules
         $this->const[] = array('FURS_ELECTRONIC_DEVICE_ID', 'chaine', '', 'Oznaka elektronske naprave (ElectronicDeviceID)', 0);
         $this->const[] = array('FURS_NUMBERING_STRUCTURE', 'chaine', 'B', 'NumberingStructure B ali C', 0);
         $this->const[] = array('FURS_OPERATOR_TAX_NUMBER', 'chaine', '', 'Davčna številka operaterja (8 mest)', 0);
+        $this->const[] = array('FURS_CODE_TYPE', 'chaine', 'QR', 'Koda pod ZOI: QR (25x25, M) ali CODE128 (3 x 20)', 0);
 
         // Rights
         $this->rights = array();
