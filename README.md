@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.3.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.4.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -92,6 +92,29 @@ poštna številka obvezna, prav tako številke katastrske občine, stavbe in del
 stavbe. Za tip C (posamezna elektronska naprava brez drugega prostora) in
 premična tipa A/B se lokacija ne vpisuje. Prostori tipa avtomata D/E/F v tej
 različici še niso v obrazcu.
+
+## Dokumentacija (zavihek Dokumentacija)
+
+Stran **FURS dokumentacija** (`/custom/furs/admin/docs.php`) je v modulu
+dostopna prek zavihkov v administraciji. Vsebuje:
+
+- pojasnilo obveznosti po ZDavPR in Pravilniku o izvajanju ZDavPR;
+- obrazec za pripravo **internega akta** iz podatkov modula (podjetje, prijavljeni
+  poslovni prostori, elektronska naprava, pravilo številčenja) in prenos PDF;
+- uradne PDF-je **Obvestila o obveznosti izdaje, prevzema in zadržanja računa**
+  (pogovorno »zeleni list«) v formatih A3, A4, A5, A6 in A7. FURS dovoljuje
+  A6/A7 samo za premične prostore; za fiksni prostor je minimalni format A5.
+
+Interni akt je treba sprejeti pred začetkom izdaje računov; hranite ga in
+predložite na zahtevo davčnega organa. Ne pošiljajte ga FURSU. Podpiše ga
+odgovorna oseba v podjetju. Predlogo iz modula pred podpisom preverite in jo
+uskladite z dejanskim poslovanjem – zlasti pravilo številčenja računov.
+
+Obvestilo kupcem (zeleni list) ni podpisni dokument. Natisniti ga je treba v
+dejanski velikosti (100 %) in ga objaviti v poslovnem prostoru na vsaki
+elektronski napravi oziroma na drugem vidnem mestu pred začetkom izdaje
+gotovinskih računov. Pri spletni prodaji se objavi na spletni strani, kjer
+kupec opravi nakup. Uradni vir: https://www.fu.gov.si/nadzor/podrocja/davcne_blagajne_in_vezane_knjige_racunov_vkr/
 
 Aktualni javni certifikati FURS so na strani eDavki
 (https://edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=dpr_teh_spec).

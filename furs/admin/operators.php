@@ -15,6 +15,7 @@ if (! $res && preg_match('/\/custom\//', dirname($_SERVER["PHP_SELF"]))) $res=@i
 if (! $res) die("Include of main fails");
 
 $langs->load("admin");
+require_once __DIR__ . '/_nav.php';
 
 if (!$user->admin) {
     accessforbidden();
@@ -84,6 +85,7 @@ if ($opRes) {
 llxHeader('', 'FURS operaterji');
 $linkback = '<a href="' . DOL_URL_ROOT . '/custom/furs/admin/setup.php">Nazaj na nastavitve FURS</a>';
 print load_fiche_titre('Operaterji – davčne številke', $linkback, 'title_setup');
+furs_admin_tabs('operators');
 
 print '<div class="info" style="margin-bottom:1em">Po tehnični specifikaciji FURS v3.3 (R_3.10–R_3.11) je <code>OperatorTaxNumber</code> davčna številka fizične osebe, ki izda račun na elektronski napravi. Za vsakega uporabnika Dolibarrja, ki potrjuje račune, vpišite njegovih 8 števk. Če operater nima slovenske davčne številke, označite <strong>Tuja oseba</strong>; polje se v zahtevku izpusti in pošlje se <code>ForeignOperator=true</code>. Davčna številka podjetja se uporabi le pri samopostrežni izdaji brez prisotne osebe, kar ta različica še nima ločenega načina.</div>';
 

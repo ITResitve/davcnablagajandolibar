@@ -23,7 +23,7 @@ class modFurs extends DolibarrModules
         $this->module_position = 50;
         $this->name = preg_replace('/^mod/i', '', get_class($this));
         $this->description = "Davčno potrjevanje računov (FURS Slovenija)";
-        $this->version = '1.3.0';
+        $this->version = '1.4.0';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         $this->picto = 'technic';
 

@@ -16,6 +16,7 @@ if (! $res) die("Include of main fails");
 
 require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
+require_once __DIR__ . '/_nav.php';
 
 $langs->load("admin");
 
@@ -104,6 +105,7 @@ llxHeader('', "FURS Setup");
 
 $linkback = '<a href="' . DOL_URL_ROOT . '/admin/modules.php?restore_lastsearch_values=1">' . $langs->trans("BackToModuleList") . '</a>';
 print load_fiche_titre("Nastavitve modula FURS", $linkback, 'title_setup');
+furs_admin_tabs('setup');
 
 print '<div class="info" style="margin-bottom:1em">Tehnične specifikacije FURS: uporablja se protokol JSON/JWS in testno (VDZ) ali produkcijsko okolje. Za vsak račun se izračuna ZOI in iz odgovora FURS prebere EOR. Brez veljavnega EOR se račun ne potrdi.</div>';
 

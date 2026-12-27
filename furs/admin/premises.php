@@ -16,6 +16,7 @@ if (! $res) die("Include of main fails");
 
 require_once DOL_DOCUMENT_ROOT . '/custom/furs/class/furs.class.php';
 require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
+require_once __DIR__ . '/_nav.php';
 
 $langs->load("admin");
 if (!$user->admin) {
@@ -187,6 +188,7 @@ $defaultLegacy = $conf->global->FURS_SOFTWARE_SUPPLIER_TAX ?? '';
 llxHeader('', 'FURS poslovni prostori');
 $linkback = '<a href="' . DOL_URL_ROOT . '/custom/furs/admin/setup.php">Nazaj na nastavitve FURS</a>';
 print load_fiche_titre('Poslovni prostori – BusinessPremiseID', $linkback, 'title_setup');
+furs_admin_tabs('premises');
 
 print '<div class="info" style="margin-bottom:1em">Po tehnični specifikaciji FURS v3.3 je treba poslovni prostor pred pošiljanjem računov prijaviti z <code>BusinessPremiseRequest</code> na <code>/v1/cash_registers/invoices/register</code>. Brez prijave FURS vrne napako S006 »Podatki o poslovnem prostoru niso posredovani«. Trenutno uporabljen prostor: <strong>' . dol_escape_htmltag($activePremise ?: 'ni izbran') . '</strong>.</div>';
 
