@@ -32,7 +32,6 @@ if ($action == 'update') {
     $premise = GETPOST('furs_business_premise_id', 'aZ09');
     $device = GETPOST('furs_electronic_device_id', 'aZ09');
     $structure = GETPOST('furs_numbering_structure', 'alpha');
-    $operator = GETPOST('furs_operator_tax_number', 'alpha');
     $codeType = strtoupper(GETPOST('furs_code_type', 'aZ09'));
 
     if (!in_array($furs_env, array('test', 'prod'), true)) {
@@ -52,10 +51,6 @@ if ($action == 'update') {
         setEventMessages('Oznaka elektronske naprave sme vsebovati le črke in številke (največ 20 znakov).', null, 'errors');
         $device = '';
     }
-    if ($operator !== '' && !preg_match('/^\d{8}$/', $operator)) {
-        setEventMessages('Davčna številka operaterja mora imeti 8 števk.', null, 'errors');
-        $operator = '';
-    }
     if (!in_array($codeType, array('QR', 'CODE128'), true)) {
         $codeType = 'QR';
     }
@@ -72,8 +67,6 @@ if ($action == 'update') {
     $res = dolibarr_set_const($db, "FURS_ELECTRONIC_DEVICE_ID", $device, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
     $res = dolibarr_set_const($db, "FURS_NUMBERING_STRUCTURE", $structure, 'chaine', 0, '', $conf->entity);
-    if (!$res) $error++;
-    $res = dolibarr_set_const($db, "FURS_OPERATOR_TAX_NUMBER", $operator, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
     $res = dolibarr_set_const($db, "FURS_CODE_TYPE", $codeType, 'chaine', 0, '', $conf->entity);
     if (!$res) $error++;
@@ -158,8 +151,8 @@ print '</select></td>';
 print '</tr>';
 
 print '<tr class="oddeven">';
-print '<td>Davčna številka operaterja (OperatorTaxNumber)</td>';
-print '<td><input type="text" name="furs_operator_tax_number" value="' . dol_escape_htmltag($conf->global->FURS_OPERATOR_TAX_NUMBER ?? '') . '" class="flat" maxlength="8" pattern="\d{8}" placeholder="8 števk, npr. 12345678"></td>';
+print '<td>Davčne številke operaterjev</td>';
+print '<td>OperatorTaxNumber je davčna številka fizične osebe, ki izda račun. Vpisana je za vsakega uporabnika Dolibarrja posebej. <a href="' . DOL_URL_ROOT . '/custom/furs/admin/operators.php">Uredi operaterje</a></td>';
 print '</tr>';
 
 $codeType = strtoupper($conf->global->FURS_CODE_TYPE ?? 'QR');

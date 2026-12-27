@@ -165,7 +165,7 @@ table.furs-lines { width:100%; border-collapse:collapse; margin-top:14px; font-s
     </div>
   </div>
 
-  <p class="furs-foot"><?php echo furs_h($environment); ?> · izpis je ustvarjen iz računa <?php echo furs_h($invoice->ref); ?> in zapisa FURS. <?php echo $isQr ? 'QR koda' : 'Črtne kode'; ?> predstavljajo 60-mestni zapis ZOI po tehnični specifikaciji FURS v3.3.</p>
+  <p class="furs-foot"><?php echo furs_h($environment); ?> · izpis je ustvarjen iz računa <?php echo furs_h($invoice->ref); ?> in zapisa FURS. <?php echo $isQr ? 'QR koda predstavlja' : 'Črtne kode predstavljajo'; ?> 60-mestni zapis ZOI po tehnični specifikaciji FURS v3.3.</p>
 </article>
 </body>
 </html>

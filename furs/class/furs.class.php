@@ -83,7 +83,6 @@ class FursAPI
             $premiseId = trim((string) ($this->conf->global->FURS_BUSINESS_PREMISE_ID ?? ''));
             $deviceId = trim((string) ($this->conf->global->FURS_ELECTRONIC_DEVICE_ID ?? ''));
             $numberingStructure = strtoupper(trim((string) ($this->conf->global->FURS_NUMBERING_STRUCTURE ?? 'B')));
-            $operatorTaxNumber = trim((string) ($this->conf->global->FURS_OPERATOR_TAX_NUMBER ?? ''));
 
             if ($premiseId === '' || !preg_match('/^[0-9A-Za-z]{1,20}$/', $premiseId)) {
                 throw new Exception('Oznaka poslovnega prostora (FURS_BUSINESS_PREMISE_ID) ni pravilno nastavljena.');
@@ -94,10 +93,22 @@ class FursAPI
             if (!in_array($numberingStructure, array('B', 'C'), true)) {
                 throw new Exception('NumberingStructure mora biti B ali C.');
             }
-            if ($operatorTaxNumber === '') {
-                $operatorTaxNumber = $taxNumber;
+
+            // FURS: OperatorTaxNumber is the tax number of the natural person
+            // (operator) issuing the invoice on the electronic device. It is
+            // per Dolibarr user, not a company-wide setting. A foreign operator
+            // (no Slovenian tax number) omits the field and sends ForeignOperator=true.
+            $operatorUserId = (int) ($this->user->id ?? 0);
+            $operator = $this->getOperatorForUser($operatorUserId);
+            if ($operator === null) {
+                $login = !empty($this->user->login) ? ' (' . $this->user->login . ')' : '';
+                throw new Exception('Uporabnik' . $login . ' nima vpisane davčne številke operaterja. Nastavite jo v FURS operaterjih.');
             }
-            if (!preg_match('/^\d{8}$/', $operatorTaxNumber)) {
+            $operatorTaxNumber = trim((string) ($operator['tax_number'] ?? ''));
+            $foreignOperator = !empty($operator['foreign_operator']);
+            if ($foreignOperator) {
+                $operatorTaxNumber = '';
+            } elseif (!preg_match('/^\d{8}$/', $operatorTaxNumber)) {
                 throw new Exception('Davčna številka operaterja mora imeti 8 števk.');
             }
 
@@ -133,9 +144,13 @@ class FursAPI
                 'TaxesPerSeller'     => array(
                     array('VAT' => $vatGroups),
                 ),
-                'OperatorTaxNumber'  => (int) $operatorTaxNumber,
                 'ProtectedID'        => $zoi,
             );
+            if ($foreignOperator) {
+                $invoice['ForeignOperator'] = true;
+            } else {
+                $invoice['OperatorTaxNumber'] = (int) $operatorTaxNumber;
+            }
 
             $payload = array(
                 'InvoiceRequest' => array(
@@ -319,6 +334,33 @@ class FursAPI
         if (strlen($companyTax) === 8 && $companyTax !== $taxNumber) {
             throw new Exception('Davčna številka podjetja (' . $companyTax . ') se ne ujema z davčno številko v certifikatu (' . $taxNumber . ').');
         }
+    }
+
+    /**
+     * Return the FURS operator record for a Dolibarr user.
+     *
+     * @param int $userId
+     * @return array{tax_number:string,foreign_operator:int}|null
+     */
+    private function getOperatorForUser($userId)
+    {
+        if ((int) $userId <= 0) {
+            return null;
+        }
+        $table = MAIN_DB_PREFIX . 'furs_operator';
+        $sql = "SELECT tax_number, foreign_operator FROM " . $table . " WHERE fk_user = " . ((int) $userId);
+        $resql = $this->db->query($sql);
+        if (!$resql) {
+            throw new Exception('Tabele za davčne številke operaterjev ni mogoče prebrati.');
+        }
+        $row = $this->db->fetch_object($resql);
+        if (!$row) {
+            return null;
+        }
+        return array(
+            'tax_number' => (string) ($row->tax_number ?? ''),
+            'foreign_operator' => !empty($row->foreign_operator) ? 1 : 0,
+        );
     }
 
     private function buildJwsHeader($certData)

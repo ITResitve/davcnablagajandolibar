@@ -2,7 +2,7 @@
 
 Implementacija davčnega potrjevanja računov (FURS / davčna blagajna) za Dolibarr.
 
-Različica modula **1.2.0** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
+Različica modula **1.2.1** je preizkušena na Dolibarr **24.0.4**, PHP **8.4** in
 MariaDB **10.6** v testnem okolju VDZ. Uporablja aktualno tehnično dokumentacijo
 FURS **v3.3 (24. 11. 2026)** in protokol **JSON/JWS**. Stari SOAP/XML način,
 nadomestni EOR (`mock_eor`) in napačen naslov `blagajne.test.fu.gov.si` se ne
@@ -43,13 +43,34 @@ uradnima primeroma iz dokumentacije (vključno z vodilno ničlo).
    - način potrjevanja: vsi računi ali samo gotovinski;
    - `BusinessPremiseID` (poslovni prostor mora biti prijavljen pri FURS);
    - `ElectronicDeviceID` in `NumberingStructure` (`B` ali `C`);
-   - `OperatorTaxNumber` (8-mestna davčna številka operaterja);
+   - **Davčne številke operaterjev** so vezane na posameznega uporabnika Dolibarrja;
+     uredite jih na strani **FURS operaterji** (`/custom/furs/admin/operators.php`).
    - **Koda pod ZOI:** `QR` (privzeto, ena QR koda 25 × 25 modulov, raven M)
      ali `1D` (tri kode Code 128);
    - naložite `.p12` certifikat in vnesite njegovo geslo.
 4. V **Nastavitve > Podjetje/Organizacija** morata biti pravilna naziv in davčna
    številka podjetja. Modul preveri, da se davčna številka v certifikatu ujema z
    davčno številko podjetja.
+
+## Davčna številka operaterja
+
+Po tehnični specifikaciji FURS v3.3 (R_3.10–R_3.11) je `OperatorTaxNumber`
+davčna številka fizične osebe, ki izda račun na elektronski napravi. Zato mora
+vsak uporabnik Dolibarrja, ki potrjuje račune, imeti svojo davčno številko.
+Modul jo prebere iz tabele `llx_furs_operator` glede na uporabnika, ki je
+račun potrdil; globalna nastavitev operaterja ni več na voljo.
+
+- Uporabnik z 8-mestno slovensko davčno številko: vpišite jo v **FURS
+  operaterji**; poslana je kot `OperatorTaxNumber`.
+- Operater brez slovenske davčne številke: v **FURS operaterji** označite
+  **Tuja oseba**; polje `OperatorTaxNumber` se izpusti in pošlje se
+  `ForeignOperator=true`.
+- Če uporabnik nima niti davčne številke niti oznake tuje osebe, modul
+  potrditev računa zavrne z jasno napako.
+
+Samopostrežna elektronska naprava oziroma izdaja brez prisotne osebe naj bi po
+dokumentaciji uporabila davčno številko zavezanca; ta različica zanjo še nima
+ločenega načina.
 
 Aktualni javni certifikati FURS so na strani eDavki
 (https://edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=dpr_teh_spec).
